@@ -1,0 +1,1749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Xiaomi 17T — Thermal, OS & Hardware Lab Simulator</title>
+<style>
+  :root {
+    --bg: #080a0f;
+    --panel: #11151f;
+    --panel-2: #181e2c;
+    --border: rgba(255,255,255,0.08);
+    --text: #eef2ff;
+    --muted: #8b95b0;
+    --accent: #7c5cff;
+    --accent-2: #38bdf8;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --ok: #22c55e;
+    --spring: cubic-bezier(0.22, 1.12, 0.32, 1);
+    --open-dur: 0.44s;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 20% 10%, #15192b 0%, #07090e 65%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    background: rgba(12, 15, 24, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: 0.3px;
+  }
+  .brand-badge {
+    background: linear-gradient(135deg, #ff6900, #ff2e55);
+    padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #fff;
+  }
+  .top-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pill-btn {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .pill-btn:hover { border-color: var(--accent); }
+  .pill-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 20px;
+    padding: 18px 22px;
+    max-width: 1480px;
+    width: 100%;
+    margin: 0 auto;
+    align-items: start;
+  }
+  body.mobile-view .workspace {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  /* PHONE CHASSIS */
+  .phone-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    position: sticky;
+    top: 14px;
+  }
+  body.mobile-view .phone-stage { position: static; }
+  .xiaomi-frame {
+    width: 374px;
+    height: 792px;
+    border-radius: 44px;
+    padding: 9px;
+    background: linear-gradient(145deg, #3c4252, #181b24 45%, #2c313f);
+    box-shadow:
+      0 30px 70px rgba(0,0,0,0.75),
+      inset 0 0 0 1.5px rgba(255,255,255,0.18),
+      0 0 40px rgba(124, 92, 255, 0.14);
+    position: relative;
+    transition: transform 0.25s ease, box-shadow 0.4s ease, filter 0.3s ease;
+  }
+  .xiaomi-frame.chassis-titanium {
+    background: linear-gradient(145deg, #68645e, #2a2825 50%, #524e49);
+  }
+  .xiaomi-frame.chassis-ceramic {
+    background: linear-gradient(145deg, #e5e7eb, #9ca3af 50%, #f3f4f6);
+  }
+  .xiaomi-frame.chassis-copper {
+    background: linear-gradient(145deg, #b87333, #4a2810 50%, #9c5a25);
+  }
+  /* Side buttons */
+  .xiaomi-frame::before {
+    content: ""; position: absolute; right: -3px; top: 185px; width: 3px; height: 82px;
+    background: #4b5263; border-radius: 0 3px 3px 0;
+  }
+  .xiaomi-frame::after {
+    content: ""; position: absolute; right: -3px; top: 288px; width: 3px; height: 48px;
+    background: #4b5263; border-radius: 0 3px 3px 0;
+  }
+
+  .phone-screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 36px;
+    background: #040408;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    color: #fff;
+    transition: filter 0.5s ease;
+  }
+
+  /* Punch hole */
+  .punch-hole {
+    position: absolute;
+    top: 11px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #020204;
+    box-shadow: inset 0 0 3px #1e293b, 0 0 0 1px rgba(255,255,255,0.08);
+    z-index: 90;
+  }
+  .punch-hole::after {
+    content: ""; position: absolute; top: 4px; left: 4px; width: 4px; height: 4px;
+    border-radius: 50%; background: rgba(56,189,248,0.45);
+  }
+
+  /* Wallpaper */
+  .wallpaper {
+    position: absolute;
+    inset: -14px;
+    background: #030307;
+    z-index: 1;
+    transition: transform var(--open-dur) var(--spring), filter var(--open-dur) ease;
+  }
+  .phone-screen.app-open .wallpaper {
+    transform: scale(1.08);
+    filter: blur(8px) brightness(0.65);
+  }
+  .wallpaper svg { width: 100%; height: 100%; display: block; }
+
+  /* Status Bar */
+  .status-bar {
+    height: 36px;
+    padding: 8px 18px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+    z-index: 80;
+    position: relative;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.7);
+  }
+  .sb-left, .sb-right { display: flex; align-items: center; gap: 5px; }
+  .temp-pill {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255,255,255,0.16);
+    padding: 1.5px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #38bdf8;
+    font-variant-numeric: tabular-nums;
+    transition: all 0.3s;
+  }
+  .temp-pill.warm { color: #fbbf24; border-color: rgba(251,191,36,0.45); background: rgba(120,53,15,0.55); }
+  .temp-pill.hot { color: #f87171; border-color: rgba(239,68,68,0.6); background: rgba(127,29,29,0.7); animation: pulse 1s infinite; }
+  .privacy-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
+    box-shadow: 0 0 6px #22c55e; opacity: 0; transition: opacity 0.25s;
+  }
+  .privacy-dot.on { opacity: 1; }
+  .bat-pill {
+    display: inline-flex; align-items: center; gap: 2px;
+    background: rgba(255,255,255,0.16); padding: 1px 5px; border-radius: 5px; font-size: 10px;
+  }
+
+  /* Home Screen */
+  .home-view {
+    flex: 1;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px 20px 26px;
+    transition: transform var(--open-dur) var(--spring), opacity 0.28s ease;
+  }
+  .phone-screen.app-open .home-view {
+    transform: scale(0.92);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .hyper-clock {
+    text-align: center;
+    margin-top: 8px;
+  }
+  .clock-digits {
+    font-size: 64px;
+    font-weight: 200;
+    line-height: 0.94;
+    letter-spacing: -2px;
+    color: rgba(255,255,255,0.95);
+    text-shadow: 0 4px 24px rgba(168, 85, 247, 0.35);
+  }
+  .clock-meta {
+    margin-top: 8px;
+    font-size: 12px;
+    color: rgba(255,255,255,0.82);
+    font-weight: 500;
+    letter-spacing: 0.2px;
+  }
+  .os-pill-tag {
+    display: inline-block;
+    margin-top: 5px;
+    font-size: 9.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.75);
+  }
+
+  /* App Grid */
+  .app-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px 12px;
+    margin-top: 10px;
+  }
+  .app-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    position: relative;
+  }
+  .app-item:active .app-icon { transform: scale(0.9); }
+  .app-icon {
+    width: 54px;
+    height: 54px;
+    border-radius: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    font-weight: 700;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.45), inset 0 1px 1px rgba(255,255,255,0.28);
+    transition: transform 0.2s var(--spring), border-radius 0.3s;
+    position: relative;
+  }
+  /* OS Skin icon shape overrides */
+  .skin-oneui .app-icon { border-radius: 20px; }
+  .skin-pixel .app-icon { border-radius: 50%; }
+
+  .app-label {
+    font-size: 10.5px;
+    color: rgba(255,255,255,0.9);
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 68px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.85);
+  }
+  .badge-19 {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 999px;
+    border: 1.5px solid #090a10;
+  }
+  .mini-folder-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 7px;
+    width: 100%;
+    height: 100%;
+    background: rgba(255,255,255,0.16);
+    backdrop-filter: blur(8px);
+    border-radius: inherit;
+  }
+  .mini-dot { border-radius: 3px; }
+
+  .dock-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    padding: 10px 8px;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+
+  /* Gesture / Nav Bar */
+  .nav-area {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 24px;
+    z-index: 85;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .gesture-pill {
+    width: 124px;
+    height: 4.5px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.88);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.6);
+    transition: transform 0.2s;
+  }
+  .nav-area:hover .gesture-pill { transform: scaleX(1.08); }
+  .three-btn-nav {
+    display: none;
+    width: 100%;
+    height: 32px;
+    background: rgba(0,0,0,0.72);
+    backdrop-filter: blur(8px);
+    justify-content: space-around;
+    align-items: center;
+    font-size: 14px;
+    color: #fff;
+  }
+  .nav-area.mode-3btn { height: 32px; }
+  .nav-area.mode-3btn .gesture-pill { display: none; }
+  .nav-area.mode-3btn .three-btn-nav { display: flex; }
+
+  /* APP WINDOW CONTAINER */
+  .app-window {
+    position: absolute;
+    inset: 0;
+    background: #0d1017;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    padding-top: 36px;
+    padding-bottom: 24px;
+    transform-origin: var(--ox, 50%) var(--oy, 80%);
+    transform: scale(0.18);
+    opacity: 0;
+    pointer-events: none;
+    border-radius: 36px;
+    transition: transform var(--open-dur) var(--spring), opacity 0.24s ease, border-radius var(--open-dur) ease;
+  }
+  .app-window.open {
+    transform: scale(1);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Thermal Vignette & Banners */
+  .heat-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 75;
+    opacity: 0;
+    box-shadow: inset 0 0 55px rgba(245, 158, 11, 0.75), inset 0 0 110px rgba(239, 68, 68, 0.75);
+    transition: opacity 0.5s ease;
+  }
+  .thermal-banner {
+    position: absolute;
+    top: 42px;
+    left: 12px;
+    right: 12px;
+    z-index: 82;
+    background: rgba(153, 27, 27, 0.92);
+    border: 1px solid rgba(252, 165, 165, 0.55);
+    backdrop-filter: blur(10px);
+    padding: 8px 11px;
+    border-radius: 14px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #fef2f2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transform: translateY(-140%);
+    transition: transform 0.35s var(--spring);
+  }
+  .thermal-banner.visible { transform: translateY(0); }
+
+  /* Critical Shutdown Overlay */
+  .shutdown-screen {
+    position: absolute;
+    inset: 0;
+    background: #030305;
+    z-index: 95;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 28px;
+    gap: 14px;
+  }
+  .shutdown-screen.active { display: flex; }
+  .thermo-icon {
+    width: 64px; height: 64px; border-radius: 50%;
+    background: rgba(239, 68, 68, 0.14);
+    border: 2px solid #ef4444;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; color: #ef4444;
+    animation: pulse 1.2s infinite;
+  }
+
+  /* Quick Settings Shade */
+  .qs-shade {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 11, 18, 0.92);
+    backdrop-filter: blur(18px);
+    z-index: 78;
+    padding: 44px 16px 26px;
+    transform: translateY(-100%);
+    transition: transform 0.36s var(--spring);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .qs-shade.open { transform: translateY(0); }
+  .qs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+  .qs-tile {
+    background: rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 11px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .qs-tile.on { background: #3b82f6; color: #fff; }
+
+  /* Recent Apps Switcher */
+  .recents-view {
+    position: absolute;
+    inset: 0;
+    background: rgba(6, 8, 14, 0.88);
+    backdrop-filter: blur(16px);
+    z-index: 76;
+    padding: 46px 16px 34px;
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .recents-view.open { display: flex; }
+  .recents-cards {
+    flex: 1; display: flex; gap: 12px; overflow-x: auto; align-items: center; padding: 6px;
+  }
+  .recent-card {
+    min-width: 195px; height: 340px; border-radius: 22px; background: #161b28;
+    border: 1px solid rgba(255,255,255,0.14); padding: 12px;
+    display: flex; flex-direction: column; justify-content: space-between; cursor: pointer;
+  }
+
+  /* HYPEROS CAMERA STYLES */
+  .cam-app { background: #000; color: #fff; justify-content: space-between; }
+  .cam-top {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 16px; font-size: 13px; z-index: 5; position: relative;
+  }
+  .cam-btn {
+    background: none; border: none; color: #fff; font-size: 13px; font-weight: 700;
+    padding: 4px 7px; border-radius: 8px; cursor: pointer;
+  }
+  .cam-btn.gold { color: #facc15; }
+  .cam-btn.active { background: rgba(250,204,21,0.2); color: #facc15; }
+  .cam-drawer {
+    position: absolute; top: 38px; left: 10px; right: 10px;
+    background: rgba(18, 20, 26, 0.95);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 18px;
+    padding: 12px;
+    z-index: 20;
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .cam-drawer.open { display: flex; }
+  .res-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .res-pill {
+    font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 999px;
+    background: rgba(255,255,255,0.1); color: #e2e8f0; cursor: pointer; border: none;
+  }
+  .res-pill.active { background: #facc15; color: #090a0f; }
+  .cam-toggles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+  .cam-toggle-item {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10px; cursor: pointer;
+  }
+  .cam-circle {
+    width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,0.12);
+    display: flex; align-items: center; justify-content: center; font-size: 15px;
+  }
+  .cam-toggle-item.on .cam-circle { background: #facc15; color: #000; }
+
+  .viewfinder-wrap {
+    position: relative;
+    width: 100%;
+    flex: 1;
+    overflow: hidden;
+    background: #0b0d12;
+  }
+  #camCanvas { width: 100%; height: 100%; display: block; }
+  .zoom-pills {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; background: rgba(0,0,0,0.55); padding: 4px 8px;
+    border-radius: 999px; backdrop-filter: blur(6px);
+  }
+  .z-pill {
+    width: 28px; height: 28px; border-radius: 50%; border: none;
+    background: transparent; color: #fff; font-size: 10.5px; font-weight: 700; cursor: pointer;
+  }
+  .z-pill.active { background: rgba(255,255,255,0.22); color: #facc15; }
+  .cam-rec-badge {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(220, 38, 38, 0.9); padding: 2px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; display: none;
+  }
+  .cam-modes {
+    display: flex; gap: 12px; overflow-x: auto; padding: 8px 14px; font-size: 11.5px;
+    font-weight: 600; color: #94a3b8; scrollbar-width: none;
+  }
+  .cam-modes::-webkit-scrollbar { display: none; }
+  .cam-mode { white-space: nowrap; cursor: pointer; padding-bottom: 3px; }
+  .cam-mode.active { color: #facc15; border-bottom: 2px solid #facc15; }
+  .cam-shutter-row {
+    display: flex; align-items: center; justify-content: space-around; padding: 8px 20px 12px;
+  }
+  .cam-thumb {
+    width: 42px; height: 42px; border-radius: 10px; background: #1e293b;
+    border: 1.5px solid rgba(255,255,255,0.3); overflow: hidden; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-size: 10px;
+  }
+  .shutter-btn {
+    width: 64px; height: 64px; border-radius: 50%; border: 3.5px solid #fff;
+    padding: 4px; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .shutter-inner {
+    width: 100%; height: 100%; border-radius: 50%; background: #fff; transition: all 0.2s;
+  }
+  .shutter-btn.video .shutter-inner { background: #ef4444; }
+  .shutter-btn.recording .shutter-inner { border-radius: 8px; transform: scale(0.58); }
+
+  /* RIGHT CONTROL PANEL */
+  .lab-column {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 16px 18px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    color: var(--accent-2);
+    margin: 0 0 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .stat-box {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 12px;
+  }
+  .stat-lbl { font-size: 10.5px; color: var(--muted); }
+  .stat-val { font-size: 18px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 9px;
+    margin-top: 10px;
+  }
+  .ctrl-btn {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+  }
+  .ctrl-btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .ctrl-btn.active { background: rgba(124, 92, 255, 0.22); border-color: var(--accent); color: #fff; }
+  .ctrl-btn.hot-btn { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+  .ctrl-btn.cool-btn.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #bae6fd; }
+
+  .hw-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+  }
+  .hw-item label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+  select, input[type="range"] {
+    width: 100%;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+  .durability-row {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center;
+  }
+  .log-box {
+    margin-top: 10px;
+    background: #090c12;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    max-height: 92px;
+    overflow-y: auto;
+  }
+  .dev-hud {
+    position: absolute; top: 40px; right: 12px; z-index: 84;
+    background: rgba(0,0,0,0.75); border: 1px solid rgba(34,197,94,0.5);
+    color: #4ade80; font-family: monospace; font-size: 10px; padding: 4px 7px;
+    border-radius: 8px; display: none; pointer-events: none;
+  }
+  .dev-hud.on { display: block; }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-badge">XIAOMI 17T</span>
+    <span>HyperOS Thermal, OS & Hardware Simulator</span>
+  </div>
+  <div class="top-actions">
+    <button class="pill-btn active" onclick="setOS('hyperos', this)">HyperOS 2.0</button>
+    <button class="pill-btn" onclick="setOS('oneui', this)">One UI 9.5</button>
+    <button class="pill-btn" onclick="setOS('pixel', this)">Pixel OS 16</button>
+    <button class="pill-btn" id="viewToggleBtn" onclick="toggleMobileView()">📱 Phone-Only View</button>
+  </div>
+</header>
+
+<main class="workspace">
+  <!-- LEFT: XIAOMI 17T INTERACTIVE PHONE -->
+  <section class="phone-stage">
+    <div class="xiaomi-frame" id="phoneChassis">
+      <div class="phone-screen" id="phoneScreen">
+        <div class="punch-hole"></div>
+
+        <!-- Wallpaper -->
+        <div class="wallpaper">
+          <svg viewBox="0 0 360 780" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <radialGradient id="bgGlow" cx="50%" cy="45%" r="70%">
+                <stop offset="0%" stop-color="#231042"/>
+                <stop offset="55%" stop-color="#0a0614"/>
+                <stop offset="100%" stop-color="#020205"/>
+              </radialGradient>
+              <linearGradient id="rib1" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#c084fc" stop-opacity="0.9"/>
+                <stop offset="50%" stop-color="#7c3aed" stop-opacity="0.65"/>
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.15"/>
+              </linearGradient>
+              <linearGradient id="rib2" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#e879f9" stop-opacity="0.85"/>
+                <stop offset="50%" stop-color="#6d28d9" stop-opacity="0.5"/>
+                <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0.1"/>
+              </linearGradient>
+            </defs>
+            <rect width="360" height="780" fill="url(#bgGlow)"/>
+            <path d="M-40,140 C120,260 220,80 410,280 L410,410 C210,210 110,390 -40,270 Z" fill="url(#rib1)"/>
+            <path d="M400,190 C230,360 140,240 -50,490 L-50,620 C140,390 240,490 400,330 Z" fill="url(#rib2)"/>
+            <path d="M-30,520 C130,440 240,620 400,500 L400,610 C230,720 120,560 -30,640 Z" fill="url(#rib1)" opacity="0.7"/>
+          </svg>
+        </div>
+
+        <!-- Status Bar (Pull down for Quick Settings) -->
+        <div class="status-bar" onclick="toggleQS()" title="Click for Quick Settings">
+          <div class="sb-left">
+            <span>♪ •••</span>
+            <span class="privacy-dot" id="privacyDot"></span>
+          </div>
+          <div class="sb-right">
+            <span class="temp-pill" id="sbTempPill">34.2°C</span>
+            <span id="sbNet">5G</span>
+            <span>ᛒ</span>
+            <span>☾</span>
+            <span>⏰</span>
+            <span>WiFi</span>
+            <span class="bat-pill" id="sbBat">95%</span>
+          </div>
+        </div>
+
+        <div class="dev-hud" id="devHud">144 Hz | 144 FPS | 34.2°C</div>
+
+        <!-- Heat Vignette & Warning Banner -->
+        <div class="heat-vignette" id="heatVignette"></div>
+        <div class="thermal-banner" id="thermalBanner">
+          <span style="font-size:18px;">🌡️</span>
+          <div><strong>Device temperature is too high.</strong> Some features are restricted.</div>
+        </div>
+
+        <!-- HOME SCREEN -->
+        <div class="home-view" id="homeView">
+          <div class="hyper-clock">
+            <div class="clock-digits" id="clockDigits">14<br>50</div>
+            <div class="clock-meta">Ned, 13. prosinec &nbsp;•&nbsp; Déšť se sněhem 3°C</div>
+            <div class="os-pill-tag" id="osTag">Xiaomi HyperOS 2.0 • 144Hz LTPO</div>
+          </div>
+
+          <!-- 4-Column HyperOS Grid -->
+          <div class="app-grid">
+            <div class="app-item" onclick="openApp('store', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#22c55e,#0ea5e9);">▶</div>
+              <span class="app-label">Play Store</span>
+            </div>
+            <div class="app-item" onclick="openApp('settings', event)">
+              <div class="app-icon" style="background:linear-gradient(145deg,#94a3b8,#334155);">⚙️</div>
+              <span class="app-label">Settings</span>
+            </div>
+            <div class="app-item" onclick="openApp('gallery', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#f97316,#ec4899);">🖼️</div>
+              <span class="app-label">Gallery</span>
+            </div>
+            <div class="app-item" onclick="openApp('weather', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#0284c7,#38bdf8);font-size:18px;">3°</div>
+              <span class="app-label">Weather</span>
+            </div>
+
+            <!-- Google 3x3 Folder with red 19 badge -->
+            <div class="app-item" onclick="openApp('browser', event)">
+              <div class="app-icon" style="padding:0;">
+                <span class="badge-19">19</span>
+                <div class="mini-folder-grid">
+                  <span class="mini-dot" style="background:#ef4444;"></span>
+                  <span class="mini-dot" style="background:#3b82f6;"></span>
+                  <span class="mini-dot" style="background:#22c55e;"></span>
+                  <span class="mini-dot" style="background:#eab308;"></span>
+                  <span class="mini-dot" style="background:#ec4899;"></span>
+                  <span class="mini-dot" style="background:#38bdf8;"></span>
+                  <span class="mini-dot" style="background:#f97316;"></span>
+                  <span class="mini-dot" style="background:#8b5cf6;"></span>
+                  <span class="mini-dot" style="background:#14b8a6;"></span>
+                </div>
+              </div>
+              <span class="app-label">Google</span>
+            </div>
+
+            <div class="app-item" onclick="openApp('game', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#7c3aed,#ec4899);">🎮</div>
+              <span class="app-label">CyberRun 3D</span>
+            </div>
+            <div class="app-item" onclick="openApp('vault', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#0d9488,#2dd4bf);">V</div>
+              <span class="app-label">Mi Video</span>
+            </div>
+            <div class="app-item" onclick="openApp('notes', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#f59e0b,#ea580c);">📝</div>
+              <span class="app-label">Notes</span>
+            </div>
+
+            <div class="app-item" onclick="openApp('clock', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#1e293b,#0f172a);border:1.5px solid #64748b;">🕒</div>
+              <span class="app-label">Clock</span>
+            </div>
+            <div class="app-item" onclick="openApp('calc', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#fb923c,#ea580c);">÷×</div>
+              <span class="app-label">Calculator</span>
+            </div>
+            <div class="app-item" onclick="openApp('folder', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#facc15,#eab308);color:#1e293b;">📁</div>
+              <span class="app-label">Tools</span>
+            </div>
+            <div class="app-item" onclick="toggleQS()">
+              <div class="app-icon" style="background:linear-gradient(135deg,#3b82f6,#1d4ed8);">⚡</div>
+              <span class="app-label">Control Ctr</span>
+            </div>
+          </div>
+
+          <!-- 4-Icon Bottom Dock -->
+          <div class="dock-bar">
+            <div class="app-item" onclick="openApp('phone', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#22c55e,#15803d);">📞</div>
+            </div>
+            <div class="app-item" onclick="openApp('messages', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#38bdf8,#2563eb);">💬</div>
+            </div>
+            <div class="app-item" onclick="openApp('browser', event)">
+              <div class="app-icon" style="background:linear-gradient(135deg,#ef4444,#eab308,#22c55e);">🌐</div>
+            </div>
+            <div class="app-item" onclick="openApp('camera', event)">
+              <div class="app-icon" style="background:linear-gradient(145deg,#334155,#0f172a);border:1.5px solid #94a3b8;">📷</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- APP WINDOW -->
+        <div class="app-window" id="appWindow"></div>
+
+        <!-- QUICK SETTINGS SHADE -->
+        <div class="qs-shade" id="qsShade">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:15px;">Control Center</strong>
+            <button class="pill-btn" onclick="toggleQS()">Close ✕</button>
+          </div>
+          <div class="qs-grid">
+            <div class="qs-tile on" onclick="this.classList.toggle('on')">📶 Wi-Fi 7</div>
+            <div class="qs-tile on" onclick="this.classList.toggle('on')">📡 5G+ SA</div>
+            <div class="qs-tile on" onclick="this.classList.toggle('on')">ᛒ Bluetooth 5.4</div>
+            <div class="qs-tile" id="qsPerfTile" onclick="togglePerfMode(this)">🚀 Performance</div>
+            <div class="qs-tile" onclick="toggleDevHud(this)">📊 FPS Overlay</div>
+            <div class="qs-tile" onclick="toggleNavMode(this)">🧭 3-Btn Nav</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.07);padding:12px;border-radius:16px;">
+            <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">Manual Brightness Override</div>
+            <input type="range" min="35" max="100" value="100" oninput="state.manualBright=Number(this.value)">
+          </div>
+        </div>
+
+        <!-- RECENT APPS -->
+        <div class="recents-view" id="recentsView">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Recent Apps</strong>
+            <button class="pill-btn" onclick="closeRecents()">Done</button>
+          </div>
+          <div class="recents-cards" id="recentsCards"></div>
+          <button class="pill-btn" style="align-self:center;" onclick="clearRecents()">✕ Clear All (Free RAM)</button>
+        </div>
+
+        <!-- CRITICAL THERMAL SHUTDOWN OVERLAY -->
+        <div class="shutdown-screen" id="shutdownScreen">
+          <div class="thermo-icon">🌡️</div>
+          <h3 style="margin:0;color:#fca5a5;">Critical Thermal Shutdown</h3>
+          <p style="font-size:12px;color:#cbd5e1;margin:0;line-height:1.45;">
+            Xiaomi 17T reached <strong id="shutdownTempVal">50.0°C</strong>. System halted to protect SoC & battery cells.<br>
+            Unlocks automatically below <strong>44.0°C</strong>.
+          </p>
+          <button class="pill-btn active" onclick="forceReboot()">Force Reboot / Thermal Reset</button>
+        </div>
+
+        <!-- BOTTOM NAVIGATION -->
+        <div class="nav-area" id="navArea" onclick="goHome()">
+          <div class="gesture-pill"></div>
+          <div class="three-btn-nav" onclick="event.stopPropagation()">
+            <span onclick="openRecents()">☰</span>
+            <span onclick="goHome()">●</span>
+            <span onclick="goHome()">◀</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="font-size:11px;color:var(--muted);">Tip: Click status bar for Control Center • Click bottom bar to go Home</div>
+  </section>
+
+  <!-- RIGHT: THERMAL TELEMETRY & HARDWARE LAB -->
+  <section class="lab-column">
+    <div class="card">
+      <div class="card-title">
+        <span>Live Thermal & Performance Telemetry</span>
+        <span id="throttleBadge" style="color:var(--ok);font-size:11px;">● OPTIMAL (NO THROTTLING)</span>
+      </div>
+      <div class="telemetry-grid">
+        <div class="stat-box">
+          <div class="stat-lbl">SoC / CPU Temp</div>
+          <div class="stat-val" id="telSocTemp" style="color:#38bdf8;">34.2°C</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-lbl">Battery Temp</div>
+          <div class="stat-val" id="telBatTemp">31.8°C</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-lbl">Prime CPU Clock</div>
+          <div class="stat-val" id="telClock">3.60 GHz</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-lbl">Display Refresh</div>
+          <div class="stat-val" id="telHz">144 Hz</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-lbl">Modem / Battery</div>
+          <div class="stat-val" id="telModem">5G • 95%</div>
+        </div>
+      </div>
+
+      <canvas id="thermalChart" width="760" height="130" style="width:100%;height:130px;background:#090c13;border-radius:12px;border:1px solid var(--border);"></canvas>
+
+      <div style="margin-top:12px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+          <span>Manual CPU/GPU Stress Workload</span>
+          <strong id="loadLabel">12%</strong>
+        </div>
+        <input type="range" id="loadSlider" min="0" max="100" value="12" oninput="state.baseLoad=Number(this.value)">
+      </div>
+
+      <div class="controls-grid">
+        <button class="ctrl-btn" id="btnBench" onclick="toggleStress('bench', this)">🔥 Run 3D Benchmark (+0.8°C/s)</button>
+        <button class="ctrl-btn" id="btnCharge" onclick="toggleStress('charge', this)">⚡ Fast Charge 120W (+0.5°C/s)</button>
+        <button class="ctrl-btn" id="btnSun" onclick="toggleStress('sun', this)">☀️ Direct Sunlight (+0.3°C/s)</button>
+        <button class="ctrl-btn hot-btn" onclick="heatSpike()">🌡️ Heat Up (+3.0°C Spike)</button>
+        <button class="ctrl-btn cool-btn" id="btnCooler" onclick="toggleStress('cooler', this)">❄️ Peltier Active Cooler</button>
+        <button class="ctrl-btn" onclick="forceReboot()">🔄 Force Reboot (32.0°C)</button>
+      </div>
+    </div>
+
+    <!-- HARDWARE REPLACEMENT LAB -->
+    <div class="card">
+      <div class="card-title">
+        <span>Hardware Replacement & Structural Durability Lab</span>
+        <span id="hwSummaryTag" style="font-size:11px;color:var(--muted);">Dimensity 9500+ • 5500mAh</span>
+      </div>
+      <div class="hw-grid">
+        <div class="hw-item">
+          <label>Processor (SoC)</label>
+          <select id="selSoc" onchange="swapHardware()">
+            <option value="d9500">Dimensity 9500+ (3.60 GHz • Stock)</option>
+            <option value="sd8e">Snapdragon 8 Elite Gen 2 (4.32 GHz • Hot)</option>
+            <option value="d8400">Dimensity 8400-Ultra (3.25 GHz • Efficient)</option>
+            <option value="xr2">Xring O1 Pro (3.90 GHz • Custom)</option>
+          </select>
+        </div>
+        <div class="hw-item">
+          <label>Battery Pack</label>
+          <select id="selBat" onchange="swapHardware()">
+            <option value="5500">5500 mAh Li-Po (120W HyperCharge)</option>
+            <option value="6500">6500 mAh Silicon-Carbon (90W Cool)</option>
+            <option value="4500">4500 mAh Aged Cell (High Resistance)</option>
+          </select>
+        </div>
+        <div class="hw-item">
+          <label>Cooling System</label>
+          <select id="selCool" onchange="swapHardware()">
+            <option value="vapor">IceLoop Vapor Chamber (Stock)</option>
+            <option value="graphene">Dual-Layer Graphene + Liquid Metal</option>
+            <option value="none">No Thermal Paste (Dry Bare Die)</option>
+          </select>
+        </div>
+        <div class="hw-item">
+          <label>Chassis / Back Cover</label>
+          <select id="selChassis" onchange="swapHardware()">
+            <option value="glass">AG Matte Glass + Aluminum Frame</option>
+            <option value="titanium">Grade-5 Titanium Frame</option>
+            <option value="ceramic">Dragon Crystal Ceramic Back</option>
+            <option value="copper">CNC Bare Copper Mod (Max Dissipation)</option>
+          </select>
+        </div>
+        <div class="hw-item">
+          <label>RAM & Virtual Memory</label>
+          <select id="selRam" onchange="swapHardware()">
+            <option value="12+4">12 GB LPDDR5X + 4 GB Virtual</option>
+            <option value="16+8">16 GB LPDDR5X + 8 GB Virtual</option>
+            <option value="24+12">24 GB LPDDR5T + 12 GB Virtual</option>
+          </select>
+        </div>
+        <div class="hw-item">
+          <label>Camera Module Tier</label>
+          <select id="selCam" onchange="swapHardware()">
+            <option value="stock">Leica Summilux 50MP (0.6x–2x)</option>
+            <option value="ultra">Leica 200MP Periscope (0.6x–30x)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="durability-row">
+        <span style="font-size:11.5px;color:var(--muted);font-weight:600;">Structural Tests:</span>
+        <button class="ctrl-btn" onclick="runDurability('drop')">🪨 1.8m Concrete Drop Test</button>
+        <button class="ctrl-btn" onclick="runDurability('bend')">📐 90kg Chassis Bend Test</button>
+        <button class="ctrl-btn" onclick="runDurability('scratch')">💎 Mohs Level 7 Scratch Test</button>
+      </div>
+      <div class="log-box" id="hwLog">[System] Xiaomi 17T initialized at 34.2°C. All sensors nominal.</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const state = {
+  socTemp: 34.2,
+  batTemp: 31.8,
+  battery: 95,
+  baseLoad: 12,
+  bench: false,
+  charge: false,
+  sun: false,
+  cooler: false,
+  perfMode: false,
+  shutdown: false,
+  manualBright: 100,
+  activeApp: null,
+  recents: ['settings', 'camera'],
+  history: Array(60).fill(34.2),
+  os: 'hyperos',
+  // Hardware specs
+  soc: { name: 'Dimensity 9500+', maxGhz: 3.60, heatMult: 1.0 },
+  batSpec: { cap: 5500, heatMult: 1.0 },
+  coolSpec: { coolMult: 1.0 },
+  chassisSpec: { type: 'glass', coolBonus: 1.0, strength: 82 },
+  ramSpec: '12+4',
+  camUpgraded: false,
+  // Camera state
+  camMode: 'Fotografie',
+  camZoom: 1,
+  camRes: '4K 60FPS',
+  camGrid: true,
+  camCinema: false,
+  camMacro: false,
+  camHdr: true,
+  camAi: true,
+  camRecording: false,
+  camRecSec: 0,
+  gallery: [],
+  calcExpr: ''
+};
+
+const SOC_MAP = {
+  d9500: { name: 'Dimensity 9500+', maxGhz: 3.60, heatMult: 1.0 },
+  sd8e:  { name: 'Snapdragon 8 Elite Gen 2', maxGhz: 4.32, heatMult: 1.28 },
+  d8400: { name: 'Dimensity 8400-Ultra', maxGhz: 3.25, heatMult: 0.78 },
+  xr2:   { name: 'Xring O1 Pro', maxGhz: 3.90, heatMult: 1.08 }
+};
+const BAT_MAP = {
+  '5500': { cap: 5500, heatMult: 1.0 },
+  '6500': { cap: 6500, heatMult: 0.85 },
+  '4500': { cap: 4500, heatMult: 1.35 }
+};
+const COOL_MAP = {
+  vapor:    { coolMult: 1.0 },
+  graphene: { coolMult: 1.48 },
+  none:     { coolMult: 0.42 }
+};
+const CHASSIS_MAP = {
+  glass:    { type: 'glass', coolBonus: 1.0, strength: 82 },
+  titanium: { type: 'titanium', coolBonus: 0.92, strength: 97 },
+  ceramic:  { type: 'ceramic', coolBonus: 1.12, strength: 90 },
+  copper:   { type: 'copper', coolBonus: 1.45, strength: 88 }
+};
+
+function logMsg(txt) {
+  const box = document.getElementById('hwLog');
+  const now = new Date().toTimeString().slice(0,8);
+  box.innerHTML = `[${now}] ${txt}<br>` + box.innerHTML;
+}
+
+function setOS(os, btn) {
+  state.os = os;
+  document.querySelectorAll('.topbar .pill-btn').forEach(b => {
+    if (b.id !== 'viewToggleBtn') b.classList.remove('active');
+  });
+  btn.classList.add('active');
+  const scr = document.getElementById('phoneScreen');
+  scr.classList.remove('skin-oneui', 'skin-pixel');
+  const root = document.documentElement;
+  if (os === 'oneui') {
+    scr.classList.add('skin-oneui');
+    root.style.setProperty('--spring', 'cubic-bezier(0.22, 1.12, 0.32, 1)');
+    document.getElementById('osTag').textContent = 'Samsung One UI 9.5 • Adaptive 144Hz';
+  } else if (os === 'pixel') {
+    scr.classList.add('skin-pixel');
+    root.style.setProperty('--spring', 'cubic-bezier(0.2, 0.95, 0.3, 1)');
+    document.getElementById('osTag').textContent = 'Pixel OS 16 • Material You';
+  } else {
+    root.style.setProperty('--spring', 'cubic-bezier(0.22, 1.12, 0.32, 1)');
+    document.getElementById('osTag').textContent = 'Xiaomi HyperOS 2.0 • 144Hz LTPO';
+  }
+  logMsg(`Switched live OS skin to ${os.toUpperCase()}.`);
+}
+
+function toggleMobileView() {
+  document.body.classList.toggle('mobile-view');
+  document.getElementById('viewToggleBtn').classList.toggle('active');
+}
+
+function toggleStress(key, btn) {
+  state[key] = !state[key];
+  btn.classList.toggle('active', state[key]);
+  logMsg(`${key.toUpperCase()} ${state[key] ? 'ENABLED' : 'DISABLED'}.`);
+}
+
+function heatSpike() {
+  state.socTemp = Math.min(54, state.socTemp + 3.0);
+  state.batTemp = Math.min(50, state.batTemp + 1.8);
+  logMsg(`Injected +3.0°C thermal spike -> SoC ${state.socTemp.toFixed(1)}°C.`);
+  updateThermalUI();
+}
+
+function forceReboot() {
+  state.shutdown = false;
+  state.bench = false;
+  state.socTemp = 32.0;
+  state.batTemp = 30.2;
+  document.getElementById('btnBench').classList.remove('active');
+  document.getElementById('shutdownScreen').classList.remove('active');
+  goHome();
+  const scr = document.getElementById('phoneScreen');
+  scr.style.filter = 'brightness(0.1)';
+  setTimeout(() => { scr.style.filter = ''; }, 350);
+  logMsg('Device rebooted. Thermal state reset to 32.0°C.');
+  updateThermalUI();
+}
+
+function swapHardware() {
+  state.soc = SOC_MAP[document.getElementById('selSoc').value];
+  state.batSpec = BAT_MAP[document.getElementById('selBat').value];
+  state.coolSpec = COOL_MAP[document.getElementById('selCool').value];
+  state.chassisSpec = CHASSIS_MAP[document.getElementById('selChassis').value];
+  state.ramSpec = document.getElementById('selRam').value;
+  state.camUpgraded = document.getElementById('selCam').value === 'ultra';
+
+  const frame = document.getElementById('phoneChassis');
+  frame.className = 'xiaomi-frame';
+  if (state.chassisSpec.type !== 'glass') frame.classList.add('chassis-' + state.chassisSpec.type);
+
+  document.getElementById('hwSummaryTag').textContent = `${state.soc.name} • ${state.batSpec.cap}mAh • ${state.ramSpec}GB`;
+  logMsg(`Hardware swapped: ${state.soc.name}, ${state.batSpec.cap}mAh, ${state.chassisSpec.type} chassis.`);
+  if (state.activeApp === 'camera') renderApp('camera');
+}
+
+function runDurability(test) {
+  const s = state.chassisSpec.strength;
+  const frame = document.getElementById('phoneChassis');
+  if (test === 'drop') {
+    frame.style.transform = 'translateY(10px) rotate(-1.5deg)';
+    setTimeout(() => frame.style.transform = '', 260);
+    const pass = s >= 85 || Math.random() > 0.35;
+    logMsg(pass
+      ? `Drop Test (1.8m): PASSED! ${state.chassisSpec.type.toUpperCase()} frame absorbed impact (Integrity ${s}%).`
+      : `Drop Test (1.8m): Corner scuff & hairline micro-fracture detected on ${state.chassisSpec.type} back.`);
+  } else if (test === 'bend') {
+    frame.style.transform = 'scaleX(0.985)';
+    setTimeout(() => frame.style.transform = '', 260);
+    logMsg(s >= 88
+      ? `Bend Test (90kg): PASSED with zero flex (<0.4mm deflection).`
+      : `Bend Test (90kg): Slight frame creak at antenna band (2.1mm flex).`);
+  } else if (test === 'scratch') {
+    logMsg(`Mohs Hardness Test: Xiaomi Shield Glass scratches at Level 6 with deeper grooves at Level 7.`);
+  }
+}
+
+/* APP NAVIGATION & ORIGIN SPRING */
+function openApp(appId, ev) {
+  if (state.shutdown) return;
+  const win = document.getElementById('appWindow');
+  const scr = document.getElementById('phoneScreen');
+  if (ev && ev.currentTarget) {
+    const r = ev.currentTarget.getBoundingClientRect();
+    const sr = scr.getBoundingClientRect();
+    const ox = ((r.left + r.width/2 - sr.left) / sr.width * 100).toFixed(1) + '%';
+    const oy = ((r.top + r.height/2 - sr.top) / sr.height * 100).toFixed(1) + '%';
+    win.style.setProperty('--ox', ox);
+    win.style.setProperty('--oy', oy);
+  }
+  state.activeApp = appId;
+  if (!state.recents.includes(appId)) state.recents.unshift(appId);
+  renderApp(appId);
+  scr.classList.add('app-open');
+  win.classList.add('open');
+  document.getElementById('privacyDot').classList.toggle('on', appId === 'camera');
+}
+
+function goHome() {
+  state.activeApp = null;
+  state.camRecording = false;
+  document.getElementById('phoneScreen').classList.remove('app-open');
+  document.getElementById('appWindow').classList.remove('open');
+  document.getElementById('privacyDot').classList.remove('on');
+  closeRecents();
+}
+
+function toggleQS() {
+  document.getElementById('qsShade').classList.toggle('open');
+}
+function togglePerfMode(el) {
+  state.perfMode = !state.perfMode;
+  el.classList.toggle('on', state.perfMode);
+}
+function toggleDevHud(el) {
+  el.classList.toggle('on');
+  document.getElementById('devHud').classList.toggle('on', el.classList.contains('on'));
+}
+function toggleNavMode(el) {
+  el.classList.toggle('on');
+  document.getElementById('navArea').classList.toggle('mode-3btn', el.classList.contains('on'));
+}
+function openRecents() {
+  const rv = document.getElementById('recentsView');
+  const box = document.getElementById('recentsCards');
+  box.innerHTML = state.recents.map(id => `
+    <div class="recent-card" onclick="closeRecents();openApp('${id}')">
+      <div style="font-weight:700;text-transform:capitalize;">${id}</div>
+      <div style="font-size:11px;color:#94a3b8;">Active in RAM (${state.ramSpec} GB)</div>
+      <div style="font-size:11px;color:#38bdf8;">Tap to resume</div>
+    </div>
+  `).join('') || '<div style="color:#94a3b8;font-size:12px;">No recent apps</div>';
+  rv.classList.add('open');
+}
+function closeRecents() { document.getElementById('recentsView').classList.remove('open'); }
+function clearRecents() { state.recents = []; openRecents(); logMsg('Cleared background apps from RAM.'); }
+
+function renderApp(id) {
+  const win = document.getElementById('appWindow');
+  win.className = 'app-window open';
+
+  if (id === 'camera') {
+    win.classList.add('cam-app');
+    const zooms = state.camUpgraded ? [0.6, 1, 2, 10, 30] : [0.6, 1, 2];
+    const modes = ['PRO', 'Dokumenty', 'Video', 'Fotografie', 'Portrét', 'Noc', 'Více'];
+    const resList = ['720P 30FPS', '1080P 30FPS', '4K 60FPS', '4K 120FPS', '1080P 240FPS', '8K 30FPS', '8K 60FPS'];
+    win.innerHTML = `
+      <div class="cam-top">
+        <button class="cam-btn" onclick="this.classList.toggle('gold')">⚡/</button>
+        <button class="cam-btn ${state.camHdr?'gold':''}" onclick="state.camHdr=!state.camHdr;renderApp('camera')">HDR</button>
+        <button class="cam-btn ${state.camAi?'gold':''}" onclick="state.camAi=!state.camAi;renderApp('camera')">AI</button>
+        <button class="cam-btn">◉</button>
+        <button class="cam-btn" onclick="document.getElementById('camDrawer').classList.toggle('open')">≡</button>
+
+        <div class="cam-drawer" id="camDrawer">
+          <div style="font-size:10.5px;color:#94a3b8;font-weight:700;">VIDEO RESOLUTION & FPS</div>
+          <div class="res-pills">
+            ${resList.map(r => `<button class="res-pill ${state.camRes===r?'active':''}" onclick="state.camRes='${r}';renderApp('camera')">${r}</button>`).join('')}
+          </div>
+          <div class="cam-toggles">
+            <div class="cam-toggle-item" onclick="openApp('settings')">
+              <div class="cam-circle">⚙️</div><span>Nastavení</span>
+            </div>
+            <div class="cam-toggle-item ${state.camCinema?'on':''}" onclick="state.camCinema=!state.camCinema;renderApp('camera')">
+              <div class="cam-circle">▭</div><span>Filmový rámeček</span>
+            </div>
+            <div class="cam-toggle-item ${state.camGrid?'on':''}" onclick="state.camGrid=!state.camGrid;renderApp('camera')">
+              <div class="cam-circle">#</div><span>Mřížka</span>
+            </div>
+            <div class="cam-toggle-item ${state.camMacro?'on':''}" onclick="state.camMacro=!state.camMacro;renderApp('camera')">
+              <div class="cam-circle">✿</div><span>Makro</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="viewfinder-wrap">
+        <canvas id="camCanvas" width="356" height="470"></canvas>
+        <div class="cam-rec-badge" id="camRecBadge">● REC 00:00 (${state.camRes})</div>
+        <div class="zoom-pills">
+          ${zooms.map(z => `<button class="z-pill ${state.camZoom===z?'active':''}" onclick="state.camZoom=${z};renderApp('camera')">${z===1?'1X':z}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="cam-modes">
+        ${modes.map(m => `<div class="cam-mode ${state.camMode===m?'active':''}" onclick="state.camMode='${m}';renderApp('camera')">${m}</div>`).join('')}
+      </div>
+
+      <div class="cam-shutter-row">
+        <div class="cam-thumb" onclick="openApp('gallery')">${state.gallery.length ? '🖼️ ' + state.gallery.length : '—'}</div>
+        <button class="shutter-btn ${state.camMode==='Video'?'video':''} ${state.camRecording?'recording':''}" onclick="triggerShutter()">
+          <div class="shutter-inner"></div>
+        </button>
+        <button class="cam-btn" style="font-size:20px;" onclick="logMsg('Switched to 32MP front selfie camera.')">🔄</button>
+      </div>
+    `;
+    drawCameraViewfinder();
+    return;
+  }
+
+  if (id === 'game') {
+    win.innerHTML = `
+      <div style="padding:10px 16px;display:flex;justify-content:space-between;align-items:center;background:#111625;">
+        <strong>CyberRun 3D</strong>
+        <span id="gameFpsTag" style="font-size:11px;color:#4ade80;font-family:monospace;">144 FPS</span>
+      </div>
+      <canvas id="gameCanvas" width="356" height="580" style="flex:1;width:100%;background:#05070d;"></canvas>
+      <div style="padding:8px 14px;font-size:11px;color:#94a3b8;text-align:center;">
+        Tap canvas to jump • Real-time FPS throttles above 43°C
+      </div>
+    `;
+    startCyberRun();
+    return;
+  }
+
+  if (id === 'gallery') {
+    win.innerHTML = `
+      <div style="padding:12px 16px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;">
+        <strong>HyperOS Gallery (${state.gallery.length})</strong>
+        <button class="pill-btn" onclick="openApp('camera')">+ Camera</button>
+      </div>
+      <div style="padding:12px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px;overflow-y:auto;">
+        ${state.gallery.length ? state.gallery.map(item => `
+          <div style="background:#161b28;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);">
+            <img src="${item.url}" style="width:100%;height:125px;object-fit:cover;display:block;">
+            <div style="padding:6px 8px;font-size:10px;color:#cbd5e1;">${item.label}</div>
+          </div>
+        `).join('') : '<div style="grid-column:1/-1;color:#94a3b8;font-size:12px;text-align:center;margin-top:40px;">No captures yet. Open Camera and snap a photo or video!</div>'}
+      </div>
+    `;
+    return;
+  }
+
+  if (id === 'settings') {
+    win.innerHTML = `
+      <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.08);">
+        <strong style="font-size:16px;">Settings • About Phone</strong>
+      </div>
+      <div style="padding:14px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;font-size:12.5px;">
+        <div style="background:#161b28;padding:12px;border-radius:14px;">
+          <div style="color:#38bdf8;font-weight:700;">Xiaomi 17T (HyperOS 2.0.14)</div>
+          <div style="color:#94a3b8;font-size:11px;margin-top:4px;">SoC: ${state.soc.name} (${state.soc.maxGhz} GHz)<br>RAM: ${state.ramSpec} GB • Storage: 512 GB UFS 4.1</div>
+        </div>
+        <div style="background:#161b28;padding:12px;border-radius:14px;display:flex;justify-content:space-between;align-items:center;">
+          <span>Developer Live FPS / Hz HUD</span>
+          <button class="pill-btn" onclick="document.getElementById('devHud').classList.toggle('on')">Toggle</button>
+        </div>
+        <div style="background:#161b28;padding:12px;border-radius:14px;display:flex;justify-content:space-between;align-items:center;">
+          <span>Navigation Style</span>
+          <button class="pill-btn" onclick="document.getElementById('navArea').classList.toggle('mode-3btn')">Gesture / 3-Btn</button>
+        </div>
+        <div style="background:#161b28;padding:12px;border-radius:14px;">
+          <div style="margin-bottom:6px;">Thermal Status: <strong>${state.socTemp.toFixed(1)}°C</strong></div>
+          <div style="font-size:11px;color:#94a3b8;">Battery Health: 99% • ${state.batSpec.cap} mAh</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (id === 'calc') {
+    const keys = ['7','8','9','/','4','5','6','*','1','2','3','-','C','0','=','+'];
+    win.innerHTML = `
+      <div style="padding:14px 16px;"><strong>Calculator</strong></div>
+      <div id="calcDisp" style="padding:24px 18px;text-align:right;font-size:32px;font-weight:300;background:#111622;margin:0 14px;border-radius:16px;">${state.calcExpr || '0'}</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:16px;flex:1;">
+        ${keys.map(k => `<button class="ctrl-btn" style="text-align:center;font-size:18px;border-radius:16px;" onclick="pressCalc('${k}')">${k}</button>`).join('')}
+      </div>
+    `;
+    return;
+  }
+
+  // Generic rich app card for Notes, Weather, Clock, Phone, Messages, Browser
+  const titles = {
+    weather: 'Prague / Bašť • 3°C Sleet',
+    notes: 'HyperOS Notes',
+    clock: 'World Clock & Alarms',
+    phone: 'Phone Dialer',
+    messages: 'Messages',
+    browser: 'Chrome • Xiaomi 17T',
+    store: 'Google Play Store',
+    vault: 'Mi Video Player',
+    folder: 'System Tools'
+  };
+  win.innerHTML = `
+    <div style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,0.08);">
+      <strong>${titles[id] || id.toUpperCase()}</strong>
+    </div>
+    <div style="padding:16px;display:flex;flex-direction:column;gap:12px;font-size:12.5px;color:#cbd5e1;">
+      <div style="background:#161b28;padding:14px;border-radius:16px;">
+        Running smoothly on <strong>${state.soc.name}</strong> at <strong>${state.socTemp.toFixed(1)}°C</strong>.
+      </div>
+      <textarea rows="6" style="width:100%;background:#111520;color:#fff;border:1px solid rgba(255,255,255,0.12);border-radius:14px;padding:10px;font-family:inherit;" placeholder="Type quick notes or search query here..."></textarea>
+    </div>
+  `;
+}
+
+function pressCalc(k) {
+  if (k === 'C') state.calcExpr = '';
+  else if (k === '=') {
+    try { state.calcExpr = String(Function('return ' + state.calcExpr)()); }
+    catch { state.calcExpr = 'Error'; }
+  } else state.calcExpr += k;
+  const d = document.getElementById('calcDisp');
+  if (d) d.textContent = state.calcExpr || '0';
+}
+
+/* CAMERA VIEWFINDER RENDERER (Desk with white mechanical keyboard, dark deskmat, white cable, black remote) */
+function drawCameraViewfinder() {
+  const c = document.getElementById('camCanvas');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  ctx.save();
+  ctx.clearRect(0, 0, w, h);
+
+  // Apply optical/digital zoom
+  const z = state.camMacro ? 1.45 : state.camZoom;
+  ctx.translate(w/2, h/2);
+  ctx.scale(z, z);
+  ctx.translate(-w/2, -h/2);
+
+  // Wooden desk surface
+  const deskGrad = ctx.createLinearGradient(0, 0, 0, h);
+  deskGrad.addColorStop(0, '#3a2a1e');
+  deskGrad.addColorStop(1, '#241911');
+  ctx.fillStyle = deskGrad;
+  ctx.fillRect(-100, -100, w+200, h+200);
+
+  // Dark XL Deskmat
+  ctx.fillStyle = '#14171f';
+  ctx.beginPath();
+  ctx.roundRect(18, 95, 320, 290, 14);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // White Coiled USB-C Cable
+  ctx.strokeStyle = '#e5e7eb';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(145, 195);
+  ctx.bezierCurveTo(145, 140, 215, 145, 225, 110);
+  ctx.stroke();
+
+  // White Mechanical Keyboard (75% layout)
+  ctx.fillStyle = '#f1f5f9';
+  ctx.beginPath();
+  ctx.roundRect(36, 195, 232, 108, 10);
+  ctx.fill();
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(36, 296, 232, 7);
+
+  // Keycaps with subtle RGB underglow
+  ctx.shadowColor = state.camAi ? 'rgba(168, 85, 247, 0.55)' : 'transparent';
+  ctx.shadowBlur = 8;
+  for (let r = 0; r < 5; r++) {
+    for (let col = 0; col < 13; col++) {
+      const kw = (r === 4 && col === 4) ? 54 : 14;
+      if (r === 4 && col > 4 && col < 8) continue;
+      ctx.fillStyle = (r === 0 && col === 0) ? '#f97316' : '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(45 + col * 16.5, 204 + r * 18, kw, 14, 3);
+      ctx.fill();
+    }
+  }
+  ctx.shadowBlur = 0;
+
+  // Black TV/AC Remote on right
+  ctx.save();
+  ctx.translate(295, 245);
+  ctx.rotate(0.14);
+  ctx.fillStyle = '#090b10';
+  ctx.beginPath();
+  ctx.roundRect(-18, -56, 36, 112, 8);
+  ctx.fill();
+  ctx.strokeStyle = '#334155';
+  ctx.stroke();
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath(); ctx.arc(-7, -42, 3, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#475569';
+  ctx.beginPath(); ctx.arc(0, -16, 10, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+
+  // Rule-of-thirds Grid
+  if (state.camGrid) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w/3, 0); ctx.lineTo(w/3, h);
+    ctx.moveTo(2*w/3, 0); ctx.lineTo(2*w/3, h);
+    ctx.moveTo(0, h/3); ctx.lineTo(w, h/3);
+    ctx.moveTo(0, 2*h/3); ctx.lineTo(w, 2*h/3);
+    ctx.stroke();
+  }
+
+  // Cinema Letterbox (Filmovy ramecek)
+  if (state.camCinema) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, 54);
+    ctx.fillRect(0, h - 54, w, 54);
+  }
+}
+
+function triggerShutter() {
+  const c = document.getElementById('camCanvas');
+  if (!c) return;
+  if (state.camMode === 'Video') {
+    state.camRecording = !state.camRecording;
+    state.camRecSec = 0;
+    const badge = document.getElementById('camRecBadge');
+    if (badge) badge.style.display = state.camRecording ? 'block' : 'none';
+    if (!state.camRecording) {
+      state.gallery.unshift({ url: c.toDataURL('image/jpeg', 0.8), label: `Video • ${state.camRes}` });
+      logMsg(`Saved video clip (${state.camRes}) to Gallery.`);
+    }
+    renderApp('camera');
+    return;
+  }
+  // Photo capture flash + save
+  c.style.opacity = '0.25';
+  setTimeout(() => { if (c) c.style.opacity = '1'; }, 120);
+  state.gallery.unshift({ url: c.toDataURL('image/jpeg', 0.85), label: `${state.camMode} • ${state.camZoom}x` });
+  state.socTemp += 0.15;
+  logMsg(`Captured ${state.camMode} photo (${state.camZoom}x) to Gallery.`);
+  renderApp('camera');
+}
+
+/* CYBERRUN 3D MINI-GAME */
+let gameAnim = null;
+function startCyberRun() {
+  cancelAnimationFrame(gameAnim);
+  const c = document.getElementById('gameCanvas');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  let playerY = 0, velY = 0, obsX = 360, score = 0, lastT = performance.now();
+  c.onclick = () => { if (playerY === 0) velY = 12; };
+
+  function loop(now) {
+    if (state.activeApp !== 'game') return;
+    const fpsCap = state.socTemp >= 49 ? 28 : state.socTemp >= 46 ? 48 : state.socTemp >= 43 ? 90 : 144;
+    const minDt = 1000 / fpsCap;
+    if (now - lastT >= minDt) {
+      lastT = now;
+      const tag = document.getElementById('gameFpsTag');
+      if (tag) {
+        tag.textContent = `${fpsCap} FPS`;
+        tag.style.color = fpsCap < 60 ? '#f87171' : fpsCap < 120 ? '#fbbf24' : '#4ade80';
+      }
+      ctx.fillStyle = '#060913';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Perspective Neon Grid
+      ctx.strokeStyle = 'rgba(124, 92, 255, 0.35)';
+      for (let i = 0; i < 8; i++) {
+        ctx.beginPath();
+        ctx.moveTo(178, 220);
+        ctx.lineTo(i * 55 - 20, 580);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(0, 440, c.width, 140);
+
+      // Physics
+      playerY += velY;
+      if (playerY > 0) velY -= 0.75;
+      else { playerY = 0; velY = 0; }
+
+      obsX -= 5.2;
+      if (obsX < -30) { obsX = 370; score++; }
+
+      // Player cube
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(56, 404 - playerY, 34, 36);
+
+      // Obstacle
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(obsX, 412, 26, 28);
+
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(`SCORE: ${score}`, 18, 30);
+    }
+    gameAnim = requestAnimationFrame(loop);
+  }
+  gameAnim = requestAnimationFrame(loop);
+}
+
+/* THERMAL PHYSICS TICK (1 Hz) */
+setInterval(() => {
+  // Update live clock
+  const d = new Date();
+  document.getElementById('clockDigits').innerHTML =
+    `${String(d.getHours()).padStart(2,'0')}<br>${String(d.getMinutes()).padStart(2,'0')}`;
+
+  if (state.camRecording) {
+    state.camRecSec++;
+    const b = document.getElementById('camRecBadge');
+    if (b) b.textContent = `● REC 00:${String(state.camRecSec).padStart(2,'0')} (${state.camRes})`;
+  }
+
+  const ambient = 24.0;
+  let activeLoad = state.baseLoad;
+  if (state.activeApp === 'game') activeLoad = Math.max(activeLoad, 78);
+  if (state.activeApp === 'camera') activeLoad = Math.max(activeLoad, 55);
+  if (state.perfMode) activeLoad += 15;
+  document.getElementById('loadLabel').textContent = Math.min(100, activeLoad) + '%';
+
+  // Heating sources
+  let heatDelta = (activeLoad / 100) * 0.42 * state.soc.heatMult;
+  if (state.bench) heatDelta += 0.80 * state.soc.heatMult;
+  if (state.charge) heatDelta += 0.50 * state.batSpec.heatMult;
+  if (state.sun) heatDelta += 0.30;
+
+  // Passive + active cooling toward 24C ambient
+  const diff = Math.max(0, state.socTemp - ambient);
+  let coolDelta = (diff * 0.036) * state.coolSpec.coolMult * state.chassisSpec.coolBonus;
+  if (state.cooler) coolDelta += 0.95;
+
+  state.socTemp = Math.max(ambient, Math.min(54.0, state.socTemp + heatDelta - coolDelta));
+  state.batTemp += ((state.socTemp - 2.1 + (state.charge ? 1.8 : 0)) - state.batTemp) * 0.25;
+
+  // Battery drain / charge
+  if (state.charge && state.socTemp < 48) {
+    state.battery = Math.min(100, state.battery + 0.35);
+  } else {
+    const drain = 0.02 + (activeLoad / 100) * 0.08 + (state.socTemp > 43 ? 0.06 : 0);
+    state.battery = Math.max(1, state.battery - drain);
+  }
+
+  state.history.push(state.socTemp);
+  if (state.history.length > 60) state.history.shift();
+
+  updateThermalUI();
+  drawThermalChart();
+}, 1000);
+
+function updateThermalUI() {
+  const t = state.socTemp;
+  const pill = document.getElementById('sbTempPill');
+  pill.textContent = `${t.toFixed(1)}°C`;
+  pill.className = 'temp-pill' + (t >= 46 ? ' hot' : t >= 42 ? ' warm' : '');
+
+  document.getElementById('sbBat').textContent = `${Math.round(state.battery)}%`;
+
+  // Throttling tiers at 43C, 46C, 49C
+  let mult = 1.0, hz = 144, net = '5G', status = '● OPTIMAL (NO THROTTLING)', statusColor = 'var(--ok)';
+  if (t >= 49) {
+    mult = 0.52; hz = 60; net = '4G LTE';
+    status = '▲ SEVERE THERMAL THROTTLING (49°C+)'; statusColor = 'var(--danger)';
+  } else if (t >= 46) {
+    mult = 0.70; hz = 60; net = '4G LTE';
+    status = '▲ HEAVY THROTTLING & DIMMING (46°C+)'; statusColor = 'var(--danger)';
+  } else if (t >= 43) {
+    mult = 0.85; hz = 90; net = '5G';
+    status = '▲ MILD THERMAL THROTTLING (43°C+)'; statusColor = 'var(--warn)';
+  }
+
+  const ghz = (state.soc.maxGhz * mult).toFixed(2);
+  document.getElementById('sbNet').textContent = net;
+  document.getElementById('telSocTemp').textContent = `${t.toFixed(1)}°C`;
+  document.getElementById('telSocTemp').style.color = t >= 46 ? '#ef4444' : t >= 42 ? '#f59e0b' : '#38bdf8';
+  document.getElementById('telBatTemp').textContent = `${state.batTemp.toFixed(1)}°C`;
+  document.getElementById('telClock').textContent = `${ghz} GHz`;
+  document.getElementById('telHz').textContent = `${hz} Hz`;
+  document.getElementById('telModem').textContent = `${net} • ${Math.round(state.battery)}%`;
+  const tb = document.getElementById('throttleBadge');
+  tb.textContent = status; tb.style.color = statusColor;
+
+  document.getElementById('devHud').textContent = `${hz} Hz | ${hz} FPS | ${t.toFixed(1)}°C`;
+
+  // > 42C Amber/Red vignette
+  const vig = document.getElementById('heatVignette');
+  vig.style.opacity = t > 42 ? Math.min(1, (t - 42) / 6).toFixed(2) : '0';
+
+  // > 46C Dimming + Warning Banner
+  const scr = document.getElementById('phoneScreen');
+  const autoDim = t > 46 ? 0.68 : 1.0;
+  scr.style.filter = `brightness(${(state.manualBright / 100) * autoDim})`;
+  document.getElementById('thermalBanner').classList.toggle('visible', t > 46 && !state.shutdown);
+
+  // >= 50C Critical Shutdown until < 44C
+  if (t >= 50.0 && !state.shutdown) {
+    state.shutdown = true;
+    state.bench = false;
+    document.getElementById('btnBench').classList.remove('active');
+    document.getElementById('shutdownTempVal').textContent = `${t.toFixed(1)}°C`;
+    document.getElementById('shutdownScreen').classList.add('active');
+    logMsg(`CRITICAL: Device reached ${t.toFixed(1)}°C — Thermal shutdown triggered!`);
+  } else if (state.shutdown) {
+    document.getElementById('shutdownTempVal').textContent = `${t.toFixed(1)}°C`;
+    if (t < 44.0) {
+      state.shutdown = false;
+      document.getElementById('shutdownScreen').classList.remove('active');
+      logMsg(`Cooled to ${t.toFixed(1)}°C (< 44.0°C). Thermal lockout cleared.`);
+    }
+  }
+}
+
+function drawThermalChart() {
+  const c = document.getElementById('thermalChart');
+  const ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Threshold lines (42C & 50C)
+  const y42 = h - ((42 - 20) / 36) * h;
+  const y50 = h - ((50 - 20) / 36) * h;
+  ctx.strokeStyle = 'rgba(245, 158, 11, 0.28)';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(0, y42); ctx.lineTo(w, y42); ctx.stroke();
+  ctx.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+  ctx.beginPath(); ctx.moveTo(0, y50); ctx.lineTo(w, y50); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Temperature curve
+  ctx.strokeStyle = state.socTemp >= 46 ? '#ef4444' : state.socTemp >= 42 ? '#f59e0b' : '#38bdf8';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  state.history.forEach((val, idx) => {
+    const x = (idx / (state.history.length - 1)) * w;
+    const y = h - ((val - 20) / 36) * h;
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+drawThermalChart();
+</script>
+</body>
+</html>
